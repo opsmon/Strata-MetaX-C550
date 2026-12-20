@@ -1,0 +1,52 @@
+{
+  "exe": "/test/build6/strata",
+  "cwd": "/test",
+  "arch": "qwen4exp_q4_lite",
+  "backend": "cuda",
+  "tokenizer": "/test/compact/pack/tokenizer",
+  "model_name": "qwen4",
+  "args": [
+    "--pack",
+    "/test/compact/pack",
+    "--native",
+    "/test/compact/main/Compact.gguf",
+    "--native-dense-gguf",
+    "/test/compact/main/Compact.gguf",
+    "--ple-gguf",
+    "/test/compact/Qwen4-35B-A3B-PLE-Q4.gguf",
+    "--ple-io",
+    "direct",
+    "--expert-profile",
+    "/test/compact/profile.bin",
+    "--expert-cache",
+    "auto",
+    "--prefill",
+    "512",
+    "--kv",
+    "fp16",
+    "--spec",
+    "2",
+    "--max-context",
+    "100000"
+  ],
+  "env": {
+    "STRATA_Q4S_EXACT": "1",
+    "STRATA_EMULATE_CC": "70",
+    "STRATA_PROMPT_ATTN_OLD": "1",
+    "STRATA_PF_FUSED": "0",
+    "STRATA_PF_F16": "1",
+    "OMP_NUM_THREADS": "2",
+    "OPENBLAS_NUM_THREADS": "1",
+    "STRATA_SLOT_KV_ELASTIC": "0",
+    "STRATA_SLOT_GDN_ELASTIC": "0",
+    "STRATA_BATCH_MTP": "0"
+  },
+  "qwen4_mtp": "/test/compact/mtp/rt",
+  "qwen4_mtp_mode": "on",
+  "qwen4_mtp_spec": 3,
+  "sampling": {
+    "strata_tune": {
+      "spec_min_p": 0.5
+    }
+  }
+}

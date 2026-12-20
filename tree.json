@@ -1,0 +1,62 @@
+[
+  {
+    "path": "Qwen4-35B-A3B-Compact-v3.strata",
+    "size": 15262613504,
+    "oid": "039cf016835933ddb978af7afd17b46311b113d6",
+    "lfs": {
+      "oid": "8719b8a8062958b26345759020c6f72317ef1a1acd83df2387ca032cf226cbf7",
+      "size": 15262613504,
+      "pointerSize": 136
+    }
+  },
+  {
+    "path": "Qwen4-35B-A3B-PLE-Q4.gguf",
+    "size": 11520226288,
+    "oid": "6b5710c21aa208b89167ba76a42a2434c83aa883",
+    "lfs": {
+      "oid": "2d98fe1c307fa80497dfc5e10ac47afddee0154a210f420431fe51831cda2c60",
+      "size": 11520226288,
+      "pointerSize": 136
+    }
+  },
+  {
+    "path": "tokenizer/SHA256SUMS.txt",
+    "size": 425,
+    "oid": "7b39d1698f70035075934d999924a538e1487447"
+  },
+  {
+    "path": "tokenizer/chat_template.jinja",
+    "size": 11897,
+    "oid": "b197b4ac286fe3d94b5958305738eb4467f7fd0c"
+  },
+  {
+    "path": "tokenizer/generation_config.json",
+    "size": 201,
+    "oid": "8fd7f7dbbded6006f8dd45e83fca0bafe48f4a04"
+  },
+  {
+    "path": "tokenizer/tiktoken.model",
+    "size": 4827458,
+    "oid": "6a395406223c9ce71ea8c1866f5af005cc1da53c",
+    "lfs": {
+      "oid": "0962a705e31bbe4a227efd28017240ad97378a5aeb16ea0fa0b818048dda7315",
+      "size": 4827458,
+      "pointerSize": 132
+    }
+  },
+  {
+    "path": "tokenizer/tokenizer.json",
+    "size": 13305274,
+    "oid": "8821d31d718833ee360d57813b5663bf3b73a2f5",
+    "lfs": {
+      "oid": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e",
+      "size": 13305274,
+      "pointerSize": 133
+    }
+  },
+  {
+    "path": "tokenizer/tokenizer_config.json",
+    "size": 8645,
+    "oid": "3d4cff7c4b6ccdd4b1eecebdd23568b6508997ca"
+  }
+]

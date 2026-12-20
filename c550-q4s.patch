@@ -1,0 +1,720 @@
+--- a/engine/include/strata/kernels/q8_1_finite.hpp
++++ b/engine/include/strata/kernels/q8_1_finite.hpp
+@@ -27,7 +27,7 @@
+ /// this header divides the way the fast-math one does; every other one, and every HIP build, keeps `a / b` (so nothing
+ /// that compiled before this changes).
+ __device__ __forceinline__ float q81_div(const float a, const float b) {
+-#if defined(STRATA_Q81_FASTMATH_DIV) && defined(__CUDA_ARCH__) && !defined(__HIPCC__)
++#if 0
+     float r;
+     asm("div.full.f32 %0, %1, %2;" : "=f"(r) : "f"(a), "f"(b));
+     return r;
+--- a/engine/src/core/dflash2.cpp
++++ b/engine/src/core/dflash2.cpp
+@@ -1198,7 +1198,7 @@
+     cudaGraph_t graph = nullptr;
+     cudaError_t ce = cudaStreamEndCapture(cs_, &graph);
+     if (!ok) { if (graph) cudaGraphDestroy(graph); return false; }
+-    if (ce == cudaSuccess) ce = cudaGraphInstantiate(&slot, graph, 0);
++    if (ce == cudaSuccess) ce = cudaGraphInstantiate(&slot, graph, nullptr, nullptr, 0);
+     if (graph) cudaGraphDestroy(graph);
+     if (ce != cudaSuccess) {
+         err = std::string("dflash2: capture: ") + cudaGetErrorString(ce);
+@@ -1467,7 +1467,7 @@
+     cudaGraph_t graph = nullptr;
+     cudaError_t ce = cudaStreamEndCapture(cs2_, &graph);
+     if (!ok) { if (graph) cudaGraphDestroy(graph); return false; }
+-    if (ce == cudaSuccess) ce = cudaGraphInstantiate(&slot, graph, 0);
++    if (ce == cudaSuccess) ce = cudaGraphInstantiate(&slot, graph, nullptr, nullptr, 0);
+     if (graph) cudaGraphDestroy(graph);
+     if (ce != cudaSuccess) {
+         err = std::string("dflash2: spec_ctx capture: ") + cudaGetErrorString(ce);
+@@ -2536,7 +2536,7 @@
+     cudaGraph_t graph = nullptr;
+     cudaError_t ce = cudaStreamEndCapture(cs_, &graph);
+     if (!ok) { if (graph) cudaGraphDestroy(graph); return false; }
+-    if (ce == cudaSuccess) ce = cudaGraphInstantiate(&slot, graph, 0);
++    if (ce == cudaSuccess) ce = cudaGraphInstantiate(&slot, graph, nullptr, nullptr, 0);
+     if (graph) cudaGraphDestroy(graph);
+     if (ce != cudaSuccess) { err = std::string("dflash2: eagle capture: ") + cudaGetErrorString(ce); return false; }
+     if (cudaGraphUpload(slot, cs_) != cudaSuccess || cudaStreamSynchronize(cs_) != cudaSuccess) (void) cudaGetLastError();
+@@ -2712,7 +2712,7 @@
+     cudaGraph_t graph = nullptr;
+     cudaError_t ce = cudaStreamEndCapture(cs_, &graph);
+     if (!ok) { if (graph) cudaGraphDestroy(graph); return false; }
+-    if (ce == cudaSuccess) ce = cudaGraphInstantiate(&slot, graph, 0);
++    if (ce == cudaSuccess) ce = cudaGraphInstantiate(&slot, graph, nullptr, nullptr, 0);
+     if (graph) cudaGraphDestroy(graph);
+     if (ce != cudaSuccess) { err = std::string("dflash2: 2br capture: ") + cudaGetErrorString(ce); return false; }
+     if (cudaGraphUpload(slot, cs_) != cudaSuccess || cudaStreamSynchronize(cs_) != cudaSuccess) (void) cudaGetLastError();
+--- a/engine/src/core/dflash2_launch_bench.cu
++++ b/engine/src/core/dflash2_launch_bench.cu
+@@ -28,7 +28,7 @@
+         cudaStreamBeginCapture(cs, cudaStreamCaptureModeThreadLocal);
+         for (int i = 0; i < n; ++i) tiny<<<blocks, 256, 0, cs>>>(x, blocks * 256);
+         cudaStreamEndCapture(cs, &g);
+-        cudaGraphInstantiate(&ge, g, 0);
++        cudaGraphInstantiate(&ge, g, nullptr, nullptr, 0);
+         cudaGraphLaunch(ge, cs);
+         cudaStreamSynchronize(cs);
+         cudaEventRecord(a, cs);
+--- a/engine/src/core/expert_cache.cpp
++++ b/engine/src/core/expert_cache.cpp
+@@ -1,3 +1,4 @@
++#define STRATA_EC_NO_VMM 1
+ // src/core/expert_cache.cpp - R4's slot storage and residency table.  Read the header first.
+ #include "strata/core/expert_cache.hpp"
+ #include "strata/core/expert_cache_refuse.hpp"
+--- a/engine/src/core/mtp.cpp
++++ b/engine/src/core/mtp.cpp
+@@ -2203,7 +2203,7 @@
+         return false;
+     }
+     cudaGraphExec_t got = nullptr;   // (a failed instantiate leaves nothing in the member)
+-    const cudaError_t ie = ce != cudaSuccess ? ce : cudaGraphInstantiate(&got, graph, 0);
++    const cudaError_t ie = ce != cudaSuccess ? ce : cudaGraphInstantiate(&got, graph, nullptr, nullptr, 0);
+     if (ie != cudaSuccess) {
+         if (graph) cudaGraphDestroy(graph);
+         err = std::string("mtp: ") + what + " capture: " + cudaGetErrorString(ie);   // the status that failed
+@@ -2517,7 +2517,7 @@
+         prev_deps.assign(1, cond_node);
+     }
+     cudaGraphExec_t got = nullptr;
+-    e = cudaGraphInstantiate(&got, root_g, 0);
++    e = cudaGraphInstantiate(&got, root_g, nullptr, nullptr, 0);
+     if (e != cudaSuccess) return fail_fallback("instantiate", e);
+     mtp_list_nodes(root_g, coupled ? "cond chain (coupled)" : "cond chain");
+     cleanup();
+--- a/engine/src/core/remote_experts.cpp
++++ b/engine/src/core/remote_experts.cpp
+@@ -83,7 +83,7 @@
+     // The layer waits for this GPU on the CPU pool's critical path: spin instead of sleeping, whose wake-up
+     // costs more than a small expert batch takes (measured: ~0.3 ms per round trip on Windows).  Only possible
+     // before the device's context exists, so first thing; STRATA_REMOTE_SPIN=0 keeps the driver's default.
+-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL)
++#if 0 // MACA default scheduling
+     const char* spin = std::getenv("STRATA_REMOTE_SPIN");
+     if (!(spin && spin[0] == '0')) cudaInitDevice(device, cudaDeviceScheduleSpin | cudaDeviceMapHost, 0);
+     cudaGetLastError();
+--- a/engine/src/core/session.cpp
++++ b/engine/src/core/session.cpp
+@@ -527,7 +527,7 @@
+                       cudaGetErrorString(ce) + " (a synchronous call in the layer?)";
+                 return false;
+             }
+-            if (cudaGraphInstantiate(out, graph, 0) != cudaSuccess) {
++            if (cudaGraphInstantiate(out, graph, nullptr, nullptr, 0) != cudaSuccess) {
+                 err = "session_capture: instantiate failed at layer " + std::to_string(l);
+                 return false;
+             }
+@@ -1183,7 +1183,7 @@
+         err = std::string("session_capture_token: end capture: ") + cudaGetErrorString(ce);
+         return false;
+     }
+-    const cudaError_t ie = cudaGraphInstantiate(&tg.exec, graph, 0);
++    const cudaError_t ie = cudaGraphInstantiate(&tg.exec, graph, nullptr, nullptr, 0);
+     cudaGraphDestroy(graph);
+     if (ie != cudaSuccess) {
+         err = std::string("session_capture_token: instantiate: ") + cudaGetErrorString(ie);
+--- a/engine/src/core/verify.cpp
++++ b/engine/src/core/verify.cpp
+@@ -5128,7 +5128,7 @@
+     }
+ #endif
+     unsigned long long iflags = 0;
+-#if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL)
++#if 0 // MACA default priorities
+     if (graph_prio_on()) {   // STRATA_GRAPH_PRIO: the nodes run at their own (captured or repaired) priorities
+         apply_node_priorities(graph, T);
+         iflags = cudaGraphInstantiateFlagUseNodePriority;
+@@ -7565,7 +7565,7 @@
+ // capture copied none from the streams (design 1's R1: some drivers read back 0 everywhere), each priority stream's
+ // nodes are found by walking its noted tails back to the noted forks and the attribute is set per node.
+ void Verifier::apply_node_priorities(cudaGraph_t graph, int T) {
+-#if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL)
++#if 0 // MACA default priorities
+     int lo = 0, hi = 0;
+     if (cudaDeviceGetStreamPriorityRange(&lo, &hi) != cudaSuccess) { (void) cudaGetLastError(); return; }
+     auto histogram = [&](std::map<int, int>& h) {
+@@ -7632,14 +7632,14 @@
+     capture_oom_ = false;
+     graphs_made_counter().fetch_add(1, std::memory_order_relaxed);
+     cudaGraphExec_t got = nullptr;
+-    cudaError_t ie = cudaGraphInstantiate(&got, graph, flags);
++    cudaError_t ie = cudaGraphInstantiateWithFlags(&got, graph, flags);
+     int freed = 0;
+     for (bool evicted = true; ie == cudaErrorMemoryAllocation && evicted;) {
+         (void) cudaGetLastError();
+         if (!evict_batch_graph(key, evicted, err)) return false;
+         if (evicted) {
+             ++freed;
+-            ie = cudaGraphInstantiate(&got, graph, flags);
++            ie = cudaGraphInstantiateWithFlags(&got, graph, flags);
+         }
+     }
+     if (freed > 0)
+@@ -7652,7 +7652,7 @@
+         if (!evict_window_graph(keep_t, evicted, err)) return false;
+         if (evicted) {
+             ++freed_sizes;
+-            ie = cudaGraphInstantiate(&got, graph, flags);
++            ie = cudaGraphInstantiateWithFlags(&got, graph, flags);
+         }
+     }
+     if (freed_sizes > 0)
+--- a/engine/src/core/vmm.cpp
++++ b/engine/src/core/vmm.cpp
+@@ -1,6 +1,6 @@
+ #include "strata/core/vmm.hpp"
+ 
+-#if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL)
++#if 0 // MACA: use the built-in non-VMM path
+ #include <cuda.h>
+ #include <cuda_runtime.h>
+ 
+--- a/engine/src/kernels/cuda/dense_i8_tc.cu
++++ b/engine/src/kernels/cuda/dense_i8_tc.cu
+@@ -1057,11 +1057,11 @@
+     constexpr int kXsMul = (GTYPE == kTypeQ2_K) ? 2 : 1;
+     constexpr bool kNeedXs = (GTYPE == kTypeQ4_K || GTYPE == kTypeQ5_K || GTYPE == kTypeQ2_K);
+ 
+-    __shared__ alignas(16) int8_t s_xq[MAX_T * 256];
++    __shared__ __attribute__((aligned(16))) int8_t s_xq[MAX_T * 256];
+     __shared__ float s_dx[MAX_T * 8];
+     __shared__ float s_xs[kNeedXs ? (MAX_T * 8 * kXsMul) : 1];
+-    __shared__ alignas(16) uint32_t s_w[16][MAX_U32];
+-    __shared__ alignas(16) uint32_t s_grid[grid_u32_of<GTYPE>()];
++    __shared__ __attribute__((aligned(16))) uint32_t s_w[16][MAX_U32];
++    __shared__ __attribute__((aligned(16))) uint32_t s_grid[grid_u32_of<GTYPE>()];
+     stage_type_grid<GTYPE>(s_grid, tid, 256);
+ 
+     float acc[NTILES][4];
+@@ -1517,10 +1517,10 @@
+     const int nb32 = n_in >> 5;
+     const size_t rbytes = row_bytes_of(GTYPE, n_in);
+ 
+-    __shared__ alignas(16) int8_t s_xq[MAX_T * 256];
++    __shared__ __attribute__((aligned(16))) int8_t s_xq[MAX_T * 256];
+     __shared__ float s_dx[MAX_T * 8];
+     __shared__ float s_xs[MAX_T * 8];
+-    __shared__ alignas(16) uint32_t s_w[WARPS][16][chunk_u32_of<GTYPE>()];
++    __shared__ __attribute__((aligned(16))) uint32_t s_w[WARPS][16][chunk_u32_of<GTYPE>()];
+ 
+     float acc[NTILES][4];
+ #pragma unroll
+@@ -1830,10 +1830,10 @@
+     const int nb32 = (int) (K >> 5);
+     const size_t rbytes = row_bytes_of(GTYPE, (int) K);
+ 
+-    __shared__ alignas(16) int8_t s_xq[BN * 256];
++    __shared__ __attribute__((aligned(16))) int8_t s_xq[BN * 256];
+     __shared__ float s_dx[BN * 8];
+     __shared__ float s_xs[BN * 8 * kXsMul];
+-    __shared__ alignas(16) uint32_t s_grid[grid_u32_of<GTYPE>()];
++    __shared__ __attribute__((aligned(16))) uint32_t s_grid[grid_u32_of<GTYPE>()];
+     stage_type_grid<GTYPE>(s_grid, tid, 256);
+ 
+     const int tok_base = wn * 32;
+@@ -1974,10 +1974,10 @@
+     const uint8_t* w0 = weights + (size_t) (v0 ? r0 : 0) * rbytes;
+     const uint8_t* w1 = weights + (size_t) (v1 ? r1 : 0) * rbytes;
+ 
+-    __shared__ alignas(16) int8_t s_xq[BN * 256];
++    __shared__ __attribute__((aligned(16))) int8_t s_xq[BN * 256];
+     __shared__ float s_dx[BN * 8];
+     __shared__ float s_xs[kNeedXs ? (BN * 8 * kXsMul) : 1];
+-    __shared__ alignas(16) uint32_t s_grid[grid_u32_of<GTYPE>()];
++    __shared__ __attribute__((aligned(16))) uint32_t s_grid[grid_u32_of<GTYPE>()];
+     stage_type_grid<GTYPE>(s_grid, tid, THREADS);
+ 
+     float acc[NTILES][4];
+@@ -2084,7 +2084,7 @@
+         int n_in, int n_out, int T) {
+ #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800)
+     constexpr int WB = 272, WSEG = 17;
+-    __shared__ alignas(16) uint8_t sw[2][16][WB];
++    __shared__ __attribute__((aligned(16))) uint8_t sw[2][16][WB];
+     __shared__ float red[8][8][16];
+     const int tid = (int) threadIdx.x, warp = tid >> 5, lane = tid & 31;
+     const int g = lane >> 2, tig = lane & 3, rbase = (int) blockIdx.x * 16;
+@@ -4661,7 +4661,7 @@
+     const int nb32 = n_in >> 5;
+     const size_t rbytes = (size_t) nb32 * 34u;
+ 
+-    __shared__ alignas(16) uint8_t s_w[16 * 272];
++    __shared__ __attribute__((aligned(16))) uint8_t s_w[16 * 272];
+     __shared__ union {
+         struct {
+             alignas(16) int8_t xq[BN * 256];
+@@ -4803,7 +4803,7 @@
+     const int nb32 = n_in >> 5;
+     const size_t rbytes = (size_t) nb32 * 34u;
+ 
+-    __shared__ alignas(16) uint8_t s_w[32 * 272];
++    __shared__ __attribute__((aligned(16))) uint8_t s_w[32 * 272];
+     __shared__ union {
+         struct {
+             alignas(16) int8_t xq[BN * 256];
+@@ -4957,7 +4957,7 @@
+     const int chunks = n_in >> 8;   // n_in / 256 >= 1
+     const size_t rbytes = (size_t) chunks * 272u;
+ 
+-    __shared__ alignas(16) uint8_t sw[2][16][272];
++    __shared__ __attribute__((aligned(16))) uint8_t sw[2][16][272];
+     __shared__ union {
+         alignas(16) uint8_t sx[2][BN][288];
+         float red[KW * BN * 16];
+@@ -5372,7 +5372,7 @@
+     const size_t rbytes = (size_t) (n_in >> 5) * 34u;
+     const size_t x_rbytes = (size_t) (n_in >> 5) * 36u;
+ 
+-    __shared__ alignas(16) uint8_t sw[2][16][544];   // 17,408 B
++    __shared__ __attribute__((aligned(16))) uint8_t sw[2][16][544];   // 17,408 B
+     __shared__ union {
+         alignas(16) uint8_t sx[2][8][576];           //  9,216 B
+         float red[8 * 8 * 16];                       //  4,096 B
+@@ -5646,7 +5646,7 @@
+     const uintptr_t w_hi = w_lo + (size_t) n_out * kRowBytes;
+     const uintptr_t safe16 = (w_lo + 15u) & ~uintptr_t(15);
+ 
+-    __shared__ alignas(16) uint8_t sw[ROWS][kSlabBytes];
++    __shared__ __attribute__((aligned(16))) uint8_t sw[ROWS][kSlabBytes];
+ 
+     const bool tile_has_edge = ((m0 == 0) && ((w_lo & 15u) != 0u)) || (m0 + ROWS >= n_out);
+     for (int idx = tid; idx < ROWS * 106; idx += kThreads) {
+@@ -5838,9 +5838,9 @@
+     const int tok_base = blk_t0 + tw * NT;
+ 
+     // Static SMEM = 3,584 + 32,768 + 2,048 = 38,400 B (37.5 KiB < 48 KiB).
+-    __shared__ alignas(16) uint8_t sw[ROWS][2][224];
+-    __shared__ alignas(16) int sx_q[BN][16][8];
+-    __shared__ alignas(16) __half sx_d[BN][16];
++    __shared__ __attribute__((aligned(16))) uint8_t sw[ROWS][2][224];
++    __shared__ __attribute__((aligned(16))) int sx_q[BN][16][8];
++    __shared__ __attribute__((aligned(16))) __half sx_d[BN][16];
+ 
+     const uintptr_t w_lo = reinterpret_cast<uintptr_t>(weights);
+     const uintptr_t w_hi = w_lo + (size_t) n_out * kRowBytes;
+--- a/engine/src/kernels/cuda/dflash2.cu
++++ b/engine/src/kernels/cuda/dflash2.cu
+@@ -2002,7 +2002,7 @@
+     const int8_t* DF2_PDL_RESTRICT xq = xq_;
+     const float* DF2_PDL_RESTRICT xd = xd_;
+ #if STRATA_DF2_TC_SM80
+-    __shared__ alignas(16) int8_t s_xq[8][512];   // 4,096 B
++    __shared__ __attribute__((aligned(16))) int8_t s_xq[8][512];   // 4,096 B
+     __shared__ float s_xd[8][16];                 //   512 B
+     __shared__ float s_out[4][16][8];             // 2,048 B (total 6,656 B -> max occupancy)
+ 
+@@ -2117,7 +2117,7 @@
+ #if STRATA_DF2_TC_SM80
+     const int8_t* DF2_PDL_RESTRICT xq = xq_;
+     const float* DF2_PDL_RESTRICT xd = xd_;
+-    __shared__ alignas(16) int8_t s_xq[8][512];
++    __shared__ __attribute__((aligned(16))) int8_t s_xq[8][512];
+     __shared__ float s_xd[8][16];
+     __shared__ float s_out[4][16][8];
+ 
+@@ -2240,7 +2240,7 @@
+ __global__ void __launch_bounds__(128) gemm_batch_tc_kernel(Df2Segs segs, const int8_t* __restrict__ xq,
+                                                             const float* __restrict__ xd, int n_in, int ncols) {
+ #if STRATA_DF2_TC_SM80
+-    __shared__ alignas(16) int8_t s_xq[64][128];  // 8,192 B (64 cols x 4 blocks of 32)
++    __shared__ __attribute__((aligned(16))) int8_t s_xq[64][128];  // 8,192 B (64 cols x 4 blocks of 32)
+     __shared__ float s_xd[64][4];                 // 1,024 B
+     __shared__ float s_out[4][16][8];             // 2,048 B (total 11.2 KB)
+ 
+--- a/engine/src/kernels/cuda/fused_gr.cu
++++ b/engine/src/kernels/cuda/fused_gr.cu
+@@ -772,7 +772,7 @@
+ // The same loads, the same values, the same arithmetic in the same order: bitwise the kernels without it (gr_v3_screen).
+ // ld.global.nc as a volatile asm so the compiler cannot sink the load back to its first use, behind the barrier.
+ __device__ __forceinline__ uint4 ldg_v4(const uint4* p) {
+-#if defined(__HIPCC__)
++#if 1
+     return *p;   // (PTX does not exist on HIP; the plain load)
+ #else
+     uint4 v;
+@@ -3494,9 +3494,9 @@
+     constexpr int ROW_BYTES = NB * Q8B;       // 680 bytes per row chunk (multiple of 4)
+     constexpr int ROW_U32 = ROW_BYTES / 4;    // 170 uint32s per row chunk
+     constexpr int TC_RG = LR / 32;            // 10 row groups of 32 rows (+1 inject group)
+-    __shared__ alignas(16) uint16_t xs_bf[8][Q8_KC];     // 10,240 B (BF16 activations, full FP32 exponent range)
++    __shared__ __attribute__((aligned(16))) uint16_t xs_bf[8][Q8_KC];     // 10,240 B (BF16 activations, full FP32 exponent range)
+     __shared__ float red_b[8][NB];                       //    640 B (deterministic ssp per block)
+-    __shared__ alignas(16) uint32_t s_w[16][ROW_U32];    // 10,880 B (16 rows x 680 B, 100% coalesced load)
++    __shared__ __attribute__((aligned(16))) uint32_t s_w[16][ROW_U32];    // 10,880 B (16 rows x 680 B, 100% coalesced load)
+     __shared__ float p_acc[WARPS][8][16];                //  4,096 B (total ~26 KB -> 3-4 CTAs/SM!)
+ 
+     const int t = threadIdx.x, lane = t & 31, warp = t >> 5;
+@@ -3643,12 +3643,12 @@
+     constexpr int NB_HALF = NB_UP / 2;        // 5 Q8_0 blocks per warp
+     constexpr int STREAM_BYTES = UPM_COLS * NB_UP * Q8B; // 16 * 340 = 5,440 contiguous bytes per stream
+     constexpr int STREAM_U32 = STREAM_BYTES / 4;         // 1,360 uint32s per stream
+-    __shared__ alignas(16) uint16_t lo_bf[8][LR];        //  5,120 B (BF16 SiLU(lo), exact FP32 exponent range!)
++    __shared__ __attribute__((aligned(16))) uint16_t lo_bf[8][LR];        //  5,120 B (BF16 SiLU(lo), exact FP32 exponent range!)
+     __shared__ uint16_t s_i8_bf16[256];                  //    512 B (bit-exact int8 -> bf16 LUT, zero I2F/CVT in loop!)
+     __shared__ float rsS[T][HC];
+     __shared__ float g_out[T][HC][UPM_COLS];
+     __shared__ float p1[HC][8][UPM_COLS];
+-    __shared__ alignas(16) uint32_t s_w[HC][STREAM_U32]; // 21,760 B (4 streams x 5,440 B coalesced)
++    __shared__ __attribute__((aligned(16))) uint32_t s_w[HC][STREAM_U32]; // 21,760 B (4 streams x 5,440 B coalesced)
+ 
+     const int t = threadIdx.x, lane = t & 31, warp = t >> 5;
+     const int d0 = blockIdx.x * UPM_COLS;
+@@ -3794,10 +3794,10 @@
+     constexpr int ROW_BYTES = NB * Q8B;       // 680 bytes per row chunk (multiple of 8!)
+     constexpr int ROW_U2 = ROW_BYTES / 8;     // 85 uint2s per row chunk
+     constexpr int TC_RG = LR / 16;            // 20 row groups of 16 rows (+1 inject group -> 336 CTAs!)
+-    __shared__ alignas(16) int8_t xs_q[8][Q8_KC];        //  5,120 B
++    __shared__ __attribute__((aligned(16))) int8_t xs_q[8][Q8_KC];        //  5,120 B
+     __shared__ float xs_d[8][NB];                        //    640 B
+     __shared__ float red_b[8][NB];                       //    640 B (deterministic, zero-spill ssp per block)
+-    __shared__ alignas(16) uint2 s_w[16][ROW_U2];        // 10,880 B (16 rows x 680 B, 100% aligned uint2 load!)
++    __shared__ __attribute__((aligned(16))) uint2 s_w[16][ROW_U2];        // 10,880 B (16 rows x 680 B, 100% aligned uint2 load!)
+     __shared__ float p_acc[WARPS][8][16];                //  4,096 B (total ~21.4 KB -> 4+ CTAs/SM!)
+ 
+     const int t = threadIdx.x, lane = t & 31, warp = t >> 5;
+@@ -3946,12 +3946,12 @@
+     constexpr int NB_UP = LR / 32;                          // 10 Q8_0 blocks for LR=320
+     constexpr int STREAM_BYTES = UP8_COLS * NB_UP * Q8B;    // 8 * 340 = 2,720 contiguous bytes per stream (% 16 == 0!)
+     constexpr int STREAM_U4 = STREAM_BYTES / 16;            // 170 uint4s per stream (3 loads/thread!)
+-    __shared__ alignas(16) int8_t lo_q[8][LR];              //  2,560 B (direct warp-quantized SiLU(lo), zero float lo!)
++    __shared__ __attribute__((aligned(16))) int8_t lo_q[8][LR];              //  2,560 B (direct warp-quantized SiLU(lo), zero float lo!)
+     __shared__ float lo_d[8][NB_UP];                        //    320 B
+     __shared__ float rsS[T][HC];                            //    128 B
+     __shared__ float g_out[T][HC][UP8_COLS];                //  1,024 B
+     __shared__ float p_acc[4][HC][8][UP8_COLS];             //  4,096 B
+-    __shared__ alignas(16) uint4 s_w[HC][STREAM_U4];        // 10,880 B (total ~19 KB -> 5+ CTAs/SM!)
++    __shared__ __attribute__((aligned(16))) uint4 s_w[HC][STREAM_U4];        // 10,880 B (total ~19 KB -> 5+ CTAs/SM!)
+ 
+     const int t = threadIdx.x, lane = t & 31, warp = t >> 5;
+     const int d0 = blockIdx.x * UP8_COLS;
+@@ -4327,11 +4327,11 @@
+     constexpr int NB_UP = LR / 32;
+     constexpr int STREAM_BYTES = UP8_COLS * NB_UP * Q8B;
+     constexpr int STREAM_U4 = STREAM_BYTES / 16;
+-    __shared__ alignas(16) int8_t lo_q[T][LR];
++    __shared__ __attribute__((aligned(16))) int8_t lo_q[T][LR];
+     __shared__ float lo_d[T][NB_UP];
+     __shared__ float rsS[T][HC];
+     __shared__ float p_acc[4][HC][T][UP8_COLS];
+-    __shared__ alignas(16) uint4 s_w[HC][STREAM_U4];
++    __shared__ __attribute__((aligned(16))) uint4 s_w[HC][STREAM_U4];
+ 
+     const int t = threadIdx.x, lane = t & 31, warp = t >> 5;
+     const int d0 = blockIdx.x * UP8_COLS;
+@@ -4590,11 +4590,11 @@
+         uint4 w[HC][STREAM_U4];
+         float mix[T][UP8_COLS];
+     };
+-    __shared__ alignas(16) int8_t lo_q[T][LR];
++    __shared__ __attribute__((aligned(16))) int8_t lo_q[T][LR];
+     __shared__ float lo_d[T][NB_UP];
+     __shared__ float rsS[T][HC];
+     __shared__ float p_acc[4][HC][T][UP8_COLS];
+-    __shared__ alignas(16) SwMix sw;
++    __shared__ __attribute__((aligned(16))) SwMix sw;
+ 
+     const int t = threadIdx.x, lane = t & 31, warp = t >> 5;
+     const int d0 = blockIdx.x * UP8_COLS;
+@@ -6344,7 +6344,7 @@
+     const int b0 = ks * B_PER_KS;
+     const int b1 = b0 + B_PER_KS;
+ 
+-    __shared__ alignas(16) uint8_t s_w[16 * 272];
++    __shared__ __attribute__((aligned(16))) uint8_t s_w[16 * 272];
+     __shared__ union {
+         struct {
+             alignas(16) int8_t xq[BN * 256];
+@@ -6671,7 +6671,7 @@
+     const int tid = (int) threadIdx.x;
+     const int lane = tid & 31;
+     const int warp = tid >> 5;
+-    __shared__ alignas(16) float s_x[N];
++    __shared__ __attribute__((aligned(16))) float s_x[N];
+     __shared__ float s_wsum[8];
+     __shared__ float s_r;
+ 
+@@ -7149,7 +7149,7 @@
+             alignas(16) uint8_t sw[64 * 272];    // 17,408 B: 2 streams x 32 cols x 272 B
+             float s_u[4][BN_T][33];              // 8,448 B <= 17,408 B, bank-conflict-free!
+         } u;
+-        __shared__ alignas(16) int8_t sx_q[BN_T * 256];
++        __shared__ __attribute__((aligned(16))) int8_t sx_q[BN_T * 256];
+         __shared__ float sx_d[BN_T * 8];
+ 
+         auto stage_pair = [&](int c_base) {
+@@ -7285,7 +7285,7 @@
+             alignas(16) uint8_t sw[2][32 * 272]; // 17,408 B: 2 slots x 32 cols x 272 B (1 stream per slot)
+             float s_u[4][BN_T][33];              // 16,896 B <= 17,408 B, bank-conflict-free!
+         } u;
+-        __shared__ alignas(16) int8_t sx_q[BN_T * 256];
++        __shared__ __attribute__((aligned(16))) int8_t sx_q[BN_T * 256];
+         __shared__ float sx_d[BN_T * 8];
+ 
+         auto stage_stream = [&](int slot, int c) {
+@@ -7941,12 +7941,12 @@
+     constexpr int NB_UP = LR / 32;
+     constexpr int STREAM_BYTES = UP8_COLS * NB_UP * Q8B;
+     constexpr int STREAM_U4 = STREAM_BYTES / 16;
+-    __shared__ alignas(16) int8_t lo_q[8][LR];
++    __shared__ __attribute__((aligned(16))) int8_t lo_q[8][LR];
+     __shared__ float lo_d[8][NB_UP];
+     __shared__ float rsS[8][HC];
+     __shared__ float g_out[8][HC][UP8_COLS];
+     __shared__ float p_acc[4][HC][8][UP8_COLS];
+-    __shared__ alignas(16) uint4 s_w[HC][STREAM_U4];
++    __shared__ __attribute__((aligned(16))) uint4 s_w[HC][STREAM_U4];
+ 
+     const int t = (int) threadIdx.x;
+     const int lane = t & 31;
+@@ -10822,7 +10822,7 @@
+                 rdna_gr_read_multi(a[1], T, set[1].xn, st, nullptr, 0);
+                 gok = cudaStreamEndCapture(st, &g) == cudaSuccess;
+             }
+-            if (gok) gok = cudaGraphInstantiate(&ge, g, 0) == cudaSuccess;
++            if (gok) gok = cudaGraphInstantiate(&ge, g, nullptr, nullptr, 0) == cudaSuccess;
+             if (gok) gok = cudaGraphLaunch(ge, st) == cudaSuccess && cudaStreamSynchronize(st) == cudaSuccess;
+             if (verdict == 2 && !gok) {
+                 *why = "capturing the read into a graph failed";
+--- a/engine/src/kernels/cuda/i8h_volta.cuh
++++ b/engine/src/kernels/cuda/i8h_volta.cuh
+@@ -47,7 +47,7 @@
+     return make_uint2(*(const uint32_t*) &l, *(const uint32_t*) &h);
+ }
+ 
+-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 700 && __CUDA_ARCH__ < 750
++#if 0
+ __device__ __forceinline__ void i8h_mma(float (&d)[8], uint2 a, uint2 b) {
+     asm volatile("mma.sync.aligned.m8n8k4.row.col.f32.f16.f16.f32 {%0,%1,%2,%3,%4,%5,%6,%7}, {%8,%9}, {%10,%11}, {%0,%1,%2,%3,%4,%5,%6,%7};\n"
+                  : "+f"(d[0]), "+f"(d[1]), "+f"(d[2]), "+f"(d[3]), "+f"(d[4]), "+f"(d[5]), "+f"(d[6]), "+f"(d[7])
+@@ -60,7 +60,7 @@
+ i8h_kernel(const unsigned long long* __restrict__ grp_ptr, const int32_t* __restrict__ grp_start, const int32_t* __restrict__ n_groups,
+            const int32_t* __restrict__ tile_off, const int32_t* __restrict__ ent_idx, const block_q8_1* __restrict__ A,
+            block_q8_1* __restrict__ hq, float* __restrict__ out, NativeExpertLayout L) {
+-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 700 && __CUDA_ARCH__ < 750
++#if 0
+     using SM = I8HSmem<T>;
+     extern __shared__ uint4 i8_dyn[];
+     uint32_t* const smem = (uint32_t*) i8_dyn;
+--- a/engine/src/kernels/cuda/iq_kernels.cu
++++ b/engine/src/kernels/cuda/iq_kernels.cu
+@@ -2410,13 +2410,13 @@
+ 
+ // mmvq_kernel with the columns taken NC at a time.  After warp_sum every lane holds the same sum, so lane c stores
+ // column c.
+-// #778: `__shared__ alignas(16)` does not compile for gfx1030 (HIP); the attribute after the declarator does, but nvcc
++// #778: `__shared__ __attribute__((aligned(16)))` does not compile for gfx1030 (HIP); the attribute after the declarator does, but nvcc
+ // with MSVC as host does not take it.  Same layout either way.  #5795 / #5518: the int4 staging arrays of the expdec kernels
+ // take the same form (ROCm 6.4 and Fedora's ROCm stopped there).
+ #if defined(__HIPCC__)
+ #define STRATA_SHARED_ALIGN16(T, name, ...) __shared__ T name[__VA_ARGS__] __attribute__((aligned(16)))
+ #else
+-#define STRATA_SHARED_ALIGN16(T, name, ...) __shared__ alignas(16) T name[__VA_ARGS__]
++#define STRATA_SHARED_ALIGN16(T, name, ...) __shared__ __attribute__((aligned(16))) T name[__VA_ARGS__]
+ #endif
+ #define STRATA_SHARED_ALIGN16_U32(name, ...) STRATA_SHARED_ALIGN16(uint32_t, name, __VA_ARGS__)
+ template<int TY, int NC, bool STAGE_GRID = kStageIqGrid<TY>, bool EXACT_N = false>
+@@ -5146,7 +5146,7 @@
+ // entries a group and T = 1..4 plans; native_expert_bench checks it against mode 0 and mode 8 by output hash).
+ #if defined(STRATA_EXPERIMENTAL_SM60) && !defined(__HIPCC__) && !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && \
+     !defined(STRATA_GPU_METAL)
+-#define STRATA_DOWN_WS_BUILT 1   // the CUDA build with STRATA_EXPERIMENTAL_SM60 only
++#define STRATA_DOWN_WS_BUILT 0   // the CUDA build with STRATA_EXPERIMENTAL_SM60 only
+ #else
+ #define STRATA_DOWN_WS_BUILT 0
+ #endif
+@@ -5462,7 +5462,14 @@
+ 
+ __device__ __forceinline__ uint32_t nib_prmt(uint32_t a, uint32_t b, uint32_t sel) {
+     uint32_t r;
+-    asm("prmt.b32 %0, %1, %2, %3;" : "=r"(r) : "r"(a), "r"(b), "r"(sel));   // the sign-replicate modes too
++    r=0;
++    #pragma unroll
++    for (int i=0;i<4;i++){
++        unsigned code=(sel>>(i*4))&15u;
++        unsigned byte=((code&4u?b:a)>>((code&3u)*8))&255u;
++        if(code&8u) byte=(byte&128u)?255u:0u;
++        r|=byte<<(8*i);
++    }
+     return r;
+ }
+ 
+@@ -8333,7 +8340,7 @@
+     bool pascal_grid = false;
+ };
+ I8Volta i8_volta() {
+-#if defined(__HIPCC__)
++#if 1
+     return {};
+ #else
+     static const bool volta = strata::kernels::i8_volta_rule_on(strata::kernels::i8_switch_parse(std::getenv("STRATA_I8_SM70")));
+--- a/engine/src/kernels/cuda/native_mmvq.cu
++++ b/engine/src/kernels/cuda/native_mmvq.cu
+@@ -696,7 +696,7 @@
+     }
+     return d * sumf;
+ }
+-#if !defined(__HIPCC__)
++#if 0
+ // P1: loads the compiler may not sink into a later branch (it moved the Q6_K scale and d loads of the hoisted group
+ // into the dot sections, where each one is a dependent L1 round trip); the same ld.global.nc the __restrict__ loads use
+ __device__ __forceinline__ int ldg_nc_u16(const void* p) { unsigned v; asm volatile("ld.global.nc.u16 %0, [%1];" : "=r"(v) : "l"(p)); return int(v); }
+--- a/engine/src/kernels/cuda/native_rope.cu
++++ b/engine/src/kernels/cuda/native_rope.cu
+@@ -105,8 +105,8 @@
+         float a = (scale * x_tid) * gamma[pair];
+         float b = (scale * x_hi) * gamma[pair + half_rot];
+ #if defined(__CUDA_ARCH__) && !defined(__HIP_DEVICE_COMPILE__)
+-        asm volatile("mov.f32 %0, %1;" : "=f"(a) : "f"(a));
+-        asm volatile("mov.f32 %0, %1;" : "=f"(b) : "f"(b));
++        asm volatile("" ::: "memory");
++        asm volatile("" ::: "memory");
+ #endif
+         float c, s;
+         if (!(TAB && rope_tab_cs(rt, mrope_pos(mtab, positions[row], pair), pair, c, s))) {
+@@ -116,8 +116,8 @@
+         float bs = b * s;
+         float bc = b * c;
+ #if defined(__CUDA_ARCH__) && !defined(__HIP_DEVICE_COMPILE__)
+-        asm volatile("mov.f32 %0, %1;" : "=f"(bs) : "f"(bs));
+-        asm volatile("mov.f32 %0, %1;" : "=f"(bc) : "f"(bc));
++        asm volatile("" ::: "memory");
++        asm volatile("" ::: "memory");
+ #endif
+         out_row[pair] = fmaf(a, c, -bs);
+ #if defined(__HIP_DEVICE_COMPILE__)
+--- a/engine/src/kernels/cuda/qsa_prompt_attn.cu
++++ b/engine/src/kernels/cuda/qsa_prompt_attn.cu
+@@ -50,7 +50,7 @@
+ // STRATA_PA_VOLTA_KERNELS for this file alone).  Without them an sm_70 card has no kernel here: m16n8k8 / m16n8k16 are
+ // sm_75+ and compile to a trap, so the host must not launch them (qsa_prompt_attn_batch returns false below sm_75).
+ #if defined(STRATA_EXPERIMENTAL_SM60) || defined(STRATA_PA_VOLTA_KERNELS)
+-#define STRATA_PA_VOLTA_BUILD 1
++#undef STRATA_PA_VOLTA_BUILD
+ #endif
+ 
+ namespace strata::kernels {
+@@ -6207,6 +6207,7 @@
+ bool qsa_prompt_attn_batch(const float* q, const QsaAttnPools& pools, const int32_t* ids, const int32_t* steps,
+                            int64_t cap, const QsaShapes& s, float* attn, int64_t n_q, void* stream) {
+     if (n_q <= 0) return true;
++    return false; // use Strata's per-token attention on MACA
+     bool volta = false, turing = false, t75 = false;   // per call, from the CURRENT device (a layer split can mix Turing with newer cards)
+     {   // sm_75 or newer: the MMA above compiles for both.  sm_80+ runs the cp.async kernel (launch_i8); Turing has
+         // no cp.async, so it runs the v1 kernel (launch<1>, same accuracy, another summation order).  An older card
+--- a/engine/src/kernels/cuda/verify_kernels.cu
++++ b/engine/src/kernels/cuda/verify_kernels.cu
+@@ -482,7 +482,7 @@
+         for (int r = 0; r < RPG; ++r) s[r] = fmaf(g, s[r], sk[rg * RPG + r] * delta);
+     }
+ #if !defined(__HIPCC__) && defined(__CUDA_ARCH__)
+-    asm volatile("" : "+l"(base));
++    asm volatile("" ::: "memory");
+ #endif
+ #pragma unroll
+     for (int r = 0; r < RPG; ++r) base[r * row_stride] = s[r];
+@@ -604,7 +604,7 @@
+     }
+     if (!ALL_OUT && n_keep != nullptr && n > 0) {
+ #if !defined(__HIPCC__) && defined(__CUDA_ARCH__)
+-        asm volatile("" : "+l"(base));
++        asm volatile("" ::: "memory");
+ #endif
+ #pragma unroll
+         for (int r = 0; r < RPG; ++r) base[r * row_stride] = s[r];
+@@ -989,7 +989,7 @@
+     if constexpr (!RO_STATE) {
+         if (n_keep != nullptr && n > 0) {
+ #if !defined(__HIPCC__) && defined(__CUDA_ARCH__)
+-            asm volatile("" : "+l"(base));
++            asm volatile("" ::: "memory");
+ #endif
+ #pragma unroll
+             for (int r = 0; r < RPG; ++r) base[r * row_stride] = s[r];
+@@ -1212,7 +1212,7 @@
+     if constexpr (!RO_STATE) {
+         if (n_keep != nullptr && n > 0) {
+ #if !defined(__HIPCC__) && defined(__CUDA_ARCH__)
+-            asm volatile("" : "+l"(base));
++            asm volatile("" ::: "memory");
+ #endif
+ #pragma unroll
+             for (int r = 0; r < RPG; ++r) base[r * row_stride] = s[r];
+@@ -2710,7 +2710,7 @@
+ #elif defined(__HIPCC__)
+     t = wall_clock64() * 10ull;
+ #else
+-    asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t));
++    t = clock64(); // profiling only, GPU ticks
+ #endif
+     return t;
+ }
+@@ -5030,7 +5030,7 @@
+ #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
+         asm volatile("cp.async.bulk.prefetch.L2.global [%0], %1;" ::"l"(a), "r"((unsigned) len) : "memory");
+ #else
+-        for (unsigned long long o = 0; o < len; o += 128) asm volatile("prefetch.global.L2 [%0];" ::"l"(a + o));
++        (void)a; (void)len; // skip optional cache prefetch
+ #endif
+     }
+ #else
+@@ -5107,7 +5107,7 @@
+ #elif defined(__HIPCC__)
+     t = wall_clock64() * 10ull;   // gfx10.3 / gfx11 / gfx12: a constant 100 MHz counter, in ns
+ #else
+-    asm volatile("mov.u64 %0, %%globaltimer;" : "=l"(t));
++    t = clock64(); // profiling only, GPU ticks
+ #endif
+     buf[i] = t;
+ }
+--- a/engine/src/kernels/cuda/vhead_bitplane.cu
++++ b/engine/src/kernels/cuda/vhead_bitplane.cu
+@@ -527,7 +527,7 @@
+     const int tile = (int) blockIdx.x * WARPS + warp;
+     if (tile >= n_tiles) return;
+ 
+-    __shared__ alignas(16) int8_t s_xq[MAX_T * 256];
++    __shared__ __attribute__((aligned(16))) int8_t s_xq[MAX_T * 256];
+     __shared__ float s_dx[MAX_T * 8];
+     __shared__ float s_xsum[IS_Q6K ? 1 : (MAX_T * 8)];
+     __shared__ float s_xnorm_sb[MAX_T][kRhoGroups];
+--- a/engine/src/prefill/kernels.cu
++++ b/engine/src/prefill/kernels.cu
+@@ -2187,7 +2187,7 @@
+     gm[((int64_t) ch * HV + vh) * GCH + i] = gam;
+ }
+ 
+-__device__ __forceinline__ void gdn_pf_l2(const float* p) { asm volatile("prefetch.global.L2 [%0];" ::"l"(p)); }
++__device__ __forceinline__ void gdn_pf_l2(const float* p) { (void)p; }
+ __device__ __forceinline__ void gdn_cp_wait_all() {
+ #if STRATA_GDN_CP_ASYNC
+     asm volatile("cp.async.wait_all;\n" ::);
+--- a/engine/src/qwen35/q36_engine.cu
++++ b/engine/src/qwen35/q36_engine.cu
+@@ -3616,7 +3616,7 @@
+             CK(cudaStreamBeginCapture(st, cudaStreamCaptureModeThreadLocal));
+             body();
+             const cudaError_t ec = cudaStreamEndCapture(st, &graph);
+-            const cudaError_t ei = (ec == cudaSuccess && graph != nullptr) ? cudaGraphInstantiate(&gx, graph, 0) : ec;
++            const cudaError_t ei = (ec == cudaSuccess && graph != nullptr) ? cudaGraphInstantiate(&gx, graph, nullptr, nullptr, 0) : ec;
+             if (graph != nullptr) (void) cudaGraphDestroy(graph);
+             if (ei != cudaSuccess) {
+                 if (strata::core::volta_forever_active()) {
+--- a/engine/src/kernels/cuda/moe_sh9_q4.cuh
++++ b/engine/src/kernels/cuda/moe_sh9_q4.cuh
+@@ -23,13 +23,7 @@
+ 
+ // Match native_mmvq.cu (--use_fast_math) div.full.f32 without changing iq_kernels.cu's IEEE division for routed experts.
+ __device__ __forceinline__ float sh9_fast_div(float a, float b) {
+-#if defined(__CUDA_ARCH__)
+-    float r;
+-    asm("div.full.f32 %0, %1, %2;" : "=f"(r) : "f"(a), "f"(b));
+-    return r;
+-#else
+     return a / b;
+-#endif
+ }
+ 
+ __device__ __forceinline__ int8_t sh9_q8_1_quant_fast(float xi, float d, float amax) {
